@@ -1,21 +1,24 @@
 # Cold and warm start, measured with curl against the ping HTTP function
+# (the body is written to a file and printed after the timing line; pid is the worker's
+#  process id inside its own instance sandbox, so the same number on different instances
+#  is expected - Application Insights below shows which instance served each request)
 # last activity before this: the orchestration that ended 17:52:09 UTC
 # request 1 at 18:10:43 UTC
-$ curl -s -o /dev/null -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"
+$ curl -s -o body.json -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"; cat body.json
 http=200 connect=0.341124s ttfb=3.942953s total=3.943073s
 {"ok": true, "pid": 116}
 # request 2 at 18:10:47 UTC
-$ curl -s -o /dev/null -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"
+$ curl -s -o body.json -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"; cat body.json
 http=200 connect=0.052246s ttfb=3.590802s total=3.590968s
 {"ok": true, "pid": 116}
 # request 3 at 18:10:50 UTC
-$ curl -s -o /dev/null -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"
+$ curl -s -o body.json -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"; cat body.json
 http=200 connect=0.052171s ttfb=3.644184s total=3.644292s
 {"ok": true, "pid": 116}
 
 # Second test: force a cold start by stopping and starting the app, so no instance exists
 $ az functionapp stop -g rg-cc-a2-quirce -n func-cc-a2-quirce-31353 && az functionapp start -g rg-cc-a2-quirce -n func-cc-a2-quirce-31353
-(stopped and started)
+# (both commands returned without output)
 # request 1 at 18:11:45 UTC
 http=403 connect=0.146681s ttfb=0.323572s total=0.323606s
 # request 2 at 18:11:45 UTC

@@ -1,0 +1,25 @@
+# Storage account Transactions metric (Azure Monitor), one-minute totals, captured during the
+# session (two queries: 17:35-17:55 and 17:54-18:10, merged here). The resource group has since been deleted, so these are
+# transcribed from that session's terminal output, not re-run.
+
+$ az monitor metrics list --resource <storage account id> --metric Transactions \
+    --interval PT1M --aggregation Total --start-time 2026-12-14T17:35:00Z --end-time ...
+# app deployed ~17:49; upload at 17:51:56; orchestration 17:52:02-17:52:09; then idle
+17:44=4 17:46=1 17:48=4 17:49=224 17:50=439 17:51=441 17:52=434 17:53=658 17:54=446
+17:55=441 17:56=420 17:57=415 17:58=417 17:59=415 18:00=417 18:01=415 18:02=415 18:03=418
+18:04=416 18:05=416 18:06=415 18:07=412 18:08=413 18:09=410
+
+$ az monitor metrics list --resource <storage account id> --metric Transactions \
+    --interval PT1M --aggregation Total --start-time 2026-12-14T17:51:00Z \
+    --end-time 2026-12-14T17:54:00Z --filter "ApiName eq '*'"
+# minutes:           17:51  17:52  17:53
+GetMessagesRead      [240,   240,   278]
+GetMessageRead       [ 60,    60,    73]
+GetQueueMetadata     [ 37,    37,    39]
+PeekMessage          [ 30,    30,    30]
+UpdateEntity         [ 24,    24,    24]
+GetBlobProperties    [ 16,    12,    28]
+QueryEntities        [ 12,    12,    23]
+PutMessage           [  0,     0,    27]
+DeleteMessage        [  0,     0,    26]
+GetBlob              [  3,     0,    15]

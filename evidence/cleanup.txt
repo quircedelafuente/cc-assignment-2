@@ -1,0 +1,4 @@
+$ az group delete -n rg-cc-a2-quirce --yes
+# (completed without output, 14 Dec 2026)
+$ az group exists -n rg-cc-a2-quirce
+false

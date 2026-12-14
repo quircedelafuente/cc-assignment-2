@@ -36,7 +36,7 @@ python3 scripts/make_dataset.py 5000 data/sales-5000.csv
 | File | Role |
 |:--|:--|
 | `function_app.py` | All functions, Python v2 programming model with `df.DFApp` |
-| `host.json` | Extension bundle 4.x; task hub name and activity concurrency from settings |
+| `host.json` | Extension bundle 4.x; task hub name from a setting; activity concurrency capped at 10 |
 | `requirements.txt` | Pinned `azure-functions`, `azure-functions-durable`, `azure-storage-blob` |
 | `local.settings.example.json` | The settings the app reads, with local values; copy to `local.settings.json` (git-ignored) |
 | `scripts/make_dataset.py` | Reproducible input |
@@ -152,10 +152,19 @@ az group delete -n $RG --yes
 | [`evidence/azure-summary.txt`](evidence/azure-summary.txt) | The summary blob in `summaries/` and its content |
 | [`evidence/azure-executions.txt`](evidence/azure-executions.txt) | Application Insights: every function execution for that upload |
 | [`evidence/cold-start.txt`](evidence/cold-start.txt) | The cold- and warm-start measurements in Part C.2 |
+| [`evidence/cleanup.txt`](evidence/cleanup.txt) | The resource group deleted: `az group exists` returns `false` |
 
-The blob trigger fired about 6 s after the upload (Event Grid delivery). The ten chunks did
-24.0 s of work between them, and the whole orchestration took 7 s: the fan-out ran them
-concurrently on the instance (`maxConcurrentActivityFunctions` is 10 in `host.json`).
+The blob trigger fired about 6 s after the upload (Event Grid delivery). The whole
+orchestration took 7 s. Inside the functions, the ten chunks did 24.0 s of work between
+them (`chunk_seconds` in the summary, timed inside `process_chunk`); Application Insights
+records 28.7 s for the same ten executions because it includes time spent waiting for a
+worker thread. All ten were dispatched within 0.2 s of each other, but eight started at
+once and two queued for about 2.3 s (their App Insights durations are 4.4 s against 2.1 s
+of their own work): the Python worker ran eight activities concurrently on its thread pool,
+fewer than the ten that `maxConcurrentActivityFunctions` in `host.json` would allow. The
+parallelism here is threads in one Python process (`worker_pids` has a single pid); it
+pays off because the simulated work sleeps and releases the GIL. CPU-bound chunk work
+would need more instances or processes, not more threads.
 
 ## Part C — Cost and behaviour
 
@@ -170,12 +179,15 @@ but did not render the figures when I read them.
 |:--|:--|:--|
 | Flex Consumption, on-demand execution time | $0.000026 per GB-s | 100,000 GB-s |
 | Flex Consumption, on-demand executions | $0.40 per million | 250,000 |
+| Flex Consumption, always-ready baseline | $0.000004 per GB-s | — |
+| Flex Consumption, always-ready execution time | $0.000016 per GB-s | — |
 | Blob storage, Hot LRS, data stored | $0.0184 per GB-month | — |
 | Blob storage, Hot LRS, write operations | $0.05 per 10,000 | — |
 | Blob storage, Hot, read and other operations | $0.004 per 10,000 | — |
 
-The free grant is per subscription and applies only to on-demand use on a paid
-subscription, which mine now is.
+The free grant is per subscription and applies to on-demand use on pay-as-you-go billing.
+My subscription is Azure for Students, which I upgraded to pay-as-you-go when its credit
+ran out, so the grant applies to it.
 
 **What one file costs, measured.** One 5,000-row file (207 KB) produces:
 
@@ -184,32 +196,41 @@ subscription, which mine now is.
   every time a batch of awaited tasks reports back.
   [`evidence/azure-executions.txt`](evidence/azure-executions.txt) lists all 21 from
   Application Insights.
-- **Execution time: 29.75 s.** The sum of the 21 durations in that log. The ten chunks are
-  most of it (2.4 to 2.5 s each, two at 4.4 s while they competed for the instance).
-  Flex bills on-demand time at the instance memory size, 2 GB here, so this is
-  **29.75 s × 2 GB ≈ 60 GB-s per file**.
-- **Storage operations: about 220 per file**, measured from the storage account's
-  `Transactions` metric: the minute after the run was 658 operations against a steady
-  ~440. Split by API (`ApiName`), they are the Durable Task framework's queue messages
-  (`PutMessage`, `DeleteMessage`, `GetMessages`), history-table writes and the blob reads,
-  roughly a quarter of them writes.
+- **Execution time: between 13 and 60 GB-s.** Flex bills on-demand time per instance, at
+  the instance memory size (2 GB here), while the instance is executing, with a one-second
+  minimum each time it activates; several executions running at once on one instance are
+  billed once. So there are two bounds from the same log:
+  - *Upper bound*, the sum of the 21 execution durations: 29.75 s × 2 GB ≈ **60 GB-s**.
+    This is what it would cost if nothing overlapped.
+  - *Lower bound*, instance time: everything except `on_upload` ran on one instance from
+    17:52:03.9 to 17:52:09.4 (5.5 s), and `on_upload` ran on another for 0.55 s, billed as
+    the 1 s minimum. That is 6.5 s × 2 GB ≈ **13 GB-s**, and it is the closer estimate for
+    this run, because the chunks overlapped.
+- **Storage operations: about 220 per file.** From the storage account's `Transactions`
+  metric ([`evidence/storage-transactions.txt`](evidence/storage-transactions.txt)): the
+  minute after the run had 658 operations, against about 440 in each minute while the app
+  was running before it. Split by `ApiName`, the extra operations are the Durable Task
+  framework's queue messages (`PutMessage`, `DeleteMessage`, `GetMessages`), history-table
+  writes and blob reads, roughly a quarter of them writes.
 - **A cost I did not expect: polling.** While an instance holds the task hub, the Durable
-  extension polls its control and work-item queues whether or not there is work. The same
-  metric shows **about 415 operations a minute** for the whole 18 minutes I left the app
-  idle after the run (17:54 to 18:09 UTC): the Durable instance was not reclaimed in that
-  time. If it never scales in, that is 415 × 43,800 minutes = 18.2 million operations a
-  month.
-
-I price queue and table reads at the "other operations" rate ($0.004 per 10,000) and
-writes at the write rate ($0.05 per 10,000).
+  extension polls its control and work-item queues whether or not there is work. After the
+  run, the metric stays at **about 415 operations a minute** in every one-minute interval
+  from 17:55 to 18:09 UTC, the last one I captured: the Durable instance was not reclaimed
+  in that time. If it never scales in, that is 415 × 43,800 minutes = 18.2 million
+  operations a month.
 - **Storage: 207 KB in, under 1 KB out.**
+
+I price queue and table reads at the blob "other operations" rate ($0.004 per 10,000) and
+writes at the write rate ($0.05 per 10,000). Queue and table storage have their own meters
+at similar list prices; I did not pull them separately, so treat the storage-operation lines
+as estimates.
 
 **100 files a month**
 
 | Item | Working | Cost |
 |:--|:--|--:|
 | Executions | 100 × 21 = 2,100, inside the 250,000 grant | $0.00 |
-| Execution time | 100 × 60 = 6,000 GB-s, inside the 100,000 grant | $0.00 |
+| Execution time | 100 × 13 to 60 = 1,300 to 6,000 GB-s, inside the 100,000 grant | $0.00 |
 | Storage operations, files | 100 × 220 = 22,000, a quarter writes: 5,500 × $0.05/10k + 16,500 × $0.004/10k | $0.03 |
 | Storage operations, idle polling | up to 18.2 M reads × $0.004/10k, if the instance never scales in | up to $7.27 |
 | Data stored | 100 × 0.2 MB = 20 MB = 0.02 GB × $0.0184 | $0.0004 |
@@ -225,83 +246,105 @@ $7, more than two hundred times the work.
 | Item | Working | Cost |
 |:--|:--|--:|
 | Executions | 21,000,000 − 250,000 free = 20,750,000 × $0.40 / M | $8.30 |
-| Execution time | 60,000,000 − 100,000 free = 59,900,000 GB-s × $0.000026 | $1,557.40 |
+| Execution time, lower bound | 13,000,000 − 100,000 free = 12,900,000 GB-s × $0.000026 | $335.40 |
+| Execution time, upper bound | 60,000,000 − 100,000 free = 59,900,000 GB-s × $0.000026 | $1,557.40 |
 | Storage operations, files | 220 M, a quarter writes: 55 M × $0.05/10k + 165 M × $0.004/10k | $341.00 |
-| Storage operations, polling | 18.2 M × $0.004/10k (the instances are never idle at this volume) | $7.27 |
+| Storage operations, polling | 18.2 M × $0.004/10k per instance holding the task hub (a floor: more instances poll more) | $7.27 |
 | Data stored | 1,000,000 × 0.207 MB = 207 GB × $0.0184 (if a month of inputs is kept) | $3.81 |
-| **Total** | | **≈ $1,918** |
+| **Total** | 8.30 + (335.40 or 1,557.40) + 341.00 + 7.27 + 3.81 | **≈ $696 to $1,918** |
 
-Two honest caveats. First, 40 of the 60 GB-s per file are my 2-second simulated work per
-chunk (10 × 2 s × 2 GB): without it a file costs about 20 GB-s and the execution-time line
-falls to 19,900,000 GB-s × $0.000026 ≈ **$517**. The cost model is dominated by how long
-each activity holds a 2 GB instance, not by the number of calls. Second, every chunk
-downloads the whole file and keeps its own slice, so reads grow with the number of chunks
-squared. At this file size that is cheap; at a large file it is the first thing to fix, by
-having `plan_chunks` write each slice to its own blob.
+Not included: Event Grid deliveries and Application Insights ingestion. `host.json`
+excludes requests from sampling, so at this volume every one of the 21 million executions
+would be logged; I would turn sampling on for requests before running at this scale.
+
+Two honest caveats. First, a large part of the execution time is my 2-second simulated
+work per chunk; the cost model is dominated by how long activities hold a 2 GB instance,
+not by the number of calls. Second, every chunk downloads the whole file and keeps only
+its own slice. The number of read operations grows linearly with the number of chunks,
+but the bytes read are chunks × file size, which at a fixed chunk size grows with the
+square of the file size. At this file size that is cheap; at a large file it is the first
+thing to fix, by having `plan_chunks` write each slice to its own blob.
 
 ### C.2 Cold start
 
-Measured against the `ping` HTTP function, from my machine in Spain to the app in Sweden,
-after the app had served nothing over HTTP for 18 minutes. Client times are from `curl`;
-server times are the function durations Application Insights recorded for the same
-requests. Full output in [`evidence/cold-start.txt`](evidence/cold-start.txt).
+Measured against the `ping` HTTP function, from my machine in Spain to the app in Sweden.
+Nothing had called the app since the orchestration finished at 17:52:09 UTC; the first
+request was sent at 18:10:43, after 18.5 minutes idle. The requests were sequential: each
+`curl` started after the previous one returned. Client times are from `curl`; server
+times are the function durations Application Insights recorded for the same requests.
+Full output in [`evidence/cold-start.txt`](evidence/cold-start.txt).
 
 | Request | Client, total | Server, function duration | Instance |
 |:--|--:|--:|:--|
-| 1st, after 18 min idle (cold) | **3.94 s** | 1,805 ms | new (`445330f3`) |
-| 2nd, 3 s later | 3.59 s | 1,767 ms | new again (`a8f04136`) |
-| 3rd to 6th | 3.54 to 3.79 s | 1,680 to 1,884 ms | a new instance each time |
-| Once instances existed (warm) | **0.23 to 0.31 s** | **8 to 14 ms** | reused (`5e2c960a`, `470caf3d`) |
+| 1st, after 18.5 min idle (cold) | **3.94 s** | 1,805 ms | new (`445330f3`) |
+| 2nd, sent as soon as the 1st returned | 3.59 s | 1,767 ms | new again (`a8f04136`) |
+| 3rd to 6th, the same way | 3.54 to 3.79 s | 1,680 to 1,884 ms | a new instance each time |
+| Once those instances existed (warm) | **0.23 to 0.31 s** | **8 to 14 ms** | reused (`5e2c960a`, `470caf3d`) |
 
-The cold request is slow for two reasons that the two columns separate. About 1.8 s is
-spent inside the first invocation: a fresh Python worker importing `function_app.py`,
-`azure.functions`, `azure.durable_functions` and the storage SDK before it can run a
-two-line function. The remaining 2 s or so happen before the function starts at all:
-the platform allocating an instance and starting the Functions host. A warm request pays
-neither, so the server time drops from 1.8 s to about 10 ms and what the client sees is
-essentially the network round trip to Sweden.
+The two columns separate the cold request into two parts. About 1.8 s is spent inside the
+first invocation on a new instance: Application Insights counts it as function duration,
+but the function body is two lines, so it is first-invocation overhead in the worker. I
+did not isolate its cause (part of it may be the worker loading the app and its
+dependencies, part the host's first dispatch). The remaining 2 s or so happen before the
+function starts at all: allocating the instance and starting the Functions host. A warm
+request pays neither: the server time drops from about 1.8 s to about 10 ms, and what the
+client sees is essentially the network round trip to Sweden.
 
-The surprise was that "immediately again" was **not** warm. Each of the first six requests
-landed on a different, new instance and paid the full cold start. Flex scales HTTP per
-instance concurrency, and the requests arrived while the newly allocated instances were
-still starting, so the scaler kept adding instances instead of queuing on one. Only after
-that burst did requests start reusing instances. A cold start is therefore not a single
-event per app: after an idle period every instance that the scaler adds is cold.
-(A second test, stopping and starting the app to force a cold start, was inconclusive:
-the requests returned `403` while the app was still stopping, and it is recorded as such.)
+The surprise was that "immediately again" was **not** warm. Each of the first six
+sequential requests was served by a different, new instance and paid the full cold start;
+only later requests reused instances. I observed this but did not establish why the
+platform routed each request to a fresh instance instead of the one that had just
+answered. What it shows is that a cold start is not a single event per app: after an idle
+period, every instance the platform brings up is cold, and a client can meet several in a
+row. (A second test, stopping and starting the app to force a cold start, was
+inconclusive: the requests returned `403` while the app was still stopping, and it is
+recorded as such.)
 
 **One change that reduces it: always-ready instances.** Setting one always-ready instance
-for the HTTP trigger group (`az functionapp scale config always-ready set --settings
-http=1`) keeps one 2 GB instance initialised permanently. Its cost from the same price
-list: the baseline is 730 h × 3,600 s × 2 GB × $0.000004 = **$21.02 a month**, before any
-work, plus executions at $0.000016 per GB-s instead of $0.000026. That is the trade: you
-pay for the idle capacity that the plan exists to avoid. A cheaper partial fix is a
-smaller deployment package and fewer imports, which shortens every cold start for free
-but does not remove it. For this pipeline, where nobody is waiting on the upload, I would
-accept the cold start.
+for the HTTP trigger group (`az functionapp scale config always-ready set -g $RG -n $APP
+--settings http=1`) keeps one 2 GB instance initialised permanently. Its cost from the
+price list above: the baseline is 730 h × 3,600 s × 2 GB × $0.000004 = **$21.02 a month**,
+before any work, plus execution at $0.000016 per GB-s instead of $0.000026. `http=1` only
+warms the HTTP functions; the pipeline's own path would need the blob and Durable groups
+(`blob=1`, `durable=1`), another $21.02 each. That is the trade: you pay for the idle
+capacity that the plan exists to avoid. A cheaper partial fix is a smaller deployment
+package and fewer imports, which shortens every cold start for free but does not remove
+it. For this pipeline, where nobody is waiting on the upload, I would accept the cold
+start.
 
 ### C.3 Breaking point
 
-The first limit this design hits is **memory per file**, not concurrency or cost.
-`plan_chunks`, and every `process_chunk`, reads the whole CSV into memory and parses it
-into Python dictionaries. A parsed row costs roughly ten times its size on disk, so on a
-2,048 MB instance a single file of about **150 to 200 MB** (around 4 million rows of this
-format) runs the activity out of memory, whatever the monthly volume. The fix is to stream
-the file in `plan_chunks`, write each slice to its own blob, and pass only blob names to
-the chunks; the maximum instance memory on Flex is 4,096 MB, which only doubles the limit.
+The first limit this design hits is **memory per file**, and it arrives at a small file.
+Every `process_chunk` downloads the whole CSV and parses all of it before taking its
+slice, and up to eight of them run at once in the same worker process (C, above). I
+measured the parse on the evidence file with `tracemalloc`
+([`evidence/memory-parse.txt`](evidence/memory-parse.txt)): the parsed rows hold
+**12.6×** the file's size and the parse peaks at **16.7×**, before counting the raw bytes
+and the decoded text (about 2× more). So one file costs roughly 8 × 19 ≈ **150× its size**
+in memory on one instance. With about 1.5 GB of a 2,048 MB instance available to the
+worker, a single file of about **10 MB** (around 250,000 rows of this format) runs the
+instance out of memory, whatever the monthly volume. The fix is to stream the file in
+`plan_chunks`, write each slice to its own blob and pass only blob names to the chunks;
+then each activity holds one slice, and the limit becomes the slice size, not the file
+size. Raising the instance memory to Flex's maximum of 4,096 MB would only double it.
 
-If files stay small, the next limit is **cost at sustained volume**. One million files a
-month is only 0.4 files per second on average, well inside Flex's default maximum of 100
-instances, but it already costs about $1,900 a month as built (C.1), and the Durable Task
-storage traffic grows with it. Around that point a steady stream is cheaper on capacity
-that is paid for anyway, such as a container job reading from a queue, than on per-second
-billing at 2 GB per activity. Below about 100,000 files a month the serverless design wins
-clearly, because the free grant covers most of it and idle time costs nothing.
+If files stay small, the next limit is **cost at sustained volume**. On-demand execution
+costs 13 GB-s × $0.000026 = $0.00034 per file (lower bound). An always-ready instance
+costs $21.02 a month as a baseline and then 13 × $0.000016 = $0.00021 per file, and one
+instance has room for about 400,000 files a month at 6.5 s each (2.6 million seconds in a
+month). The two cost the same where 0.00034 N = 21.02 + 0.00021 N, at
+**N ≈ 160,000 files a month**. Above that, paying for warm capacity is cheaper than paying
+per second, and well before 1,000,000 files a month (≈ $700 to $1,900, C.1) a steady
+stream belongs on capacity that is paid for anyway. Below it, the on-demand design wins:
+the free grant alone covers about 1,700 to 7,700 files a month (100,000 GB-s ÷ 60 or 13),
+and idle time costs nothing except the polling in C.1.
 
 ### C.4 The same pipeline on AWS
 
-Upload to an **S3** bucket; an **S3 Event Notification** (or **EventBridge** rule on
-`Object Created`) starts an **AWS Step Functions** state machine. Its first state is a
+Upload to an **S3** bucket with EventBridge notifications turned on; an **Amazon
+EventBridge** rule on `Object Created` starts an **AWS Step Functions** state machine (an S3
+Event Notification cannot target Step Functions directly; its targets are SNS, SQS and
+Lambda). Its first state is a
 **Lambda** function that reads the object and returns the chunk boundaries; a **Map**
 state then runs one Lambda invocation per chunk in parallel (Distributed Map for very large
 fan-outs, which can read the CSV from S3 directly); a final Lambda merges the results and

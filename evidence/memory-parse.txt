@@ -1,0 +1,11 @@
+# How much memory parsing the CSV takes, measured with tracemalloc on the evidence file,
+# using the same csv.DictReader code as plan_chunks and process_chunk (14 Dec 2026).
+$ .venv/bin/python - <<'PY'
+import csv, io, tracemalloc
+data = open('data/sales-5000.csv', 'rb').read()
+tracemalloc.start()
+rows = list(csv.DictReader(io.StringIO(data.decode('utf-8-sig'))))
+cur, peak = tracemalloc.get_traced_memory()
+print(f"file {len(data)} B, rows {len(rows)}, resident {cur} B ({cur/len(data):.1f}x), peak {peak} B ({peak/len(data):.1f}x)")
+PY
+file 206966 B, rows 5000, resident 2616530 B (12.6x), peak 3461862 B (16.7x)
