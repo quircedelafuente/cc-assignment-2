@@ -1,0 +1,31 @@
+$ curl -s -X POST http://localhost:7071/api/start/sales-5000.csv
+{
+    "id": "b56db72f6130439f9ef7992f23a781e0",
+    "statusQueryGetUri": "http://localhost:7071/runtime/webhooks/durabletask/instances/b56db72f6130439f9ef7992f23a781e0?taskHub=salesdev&connection=Storage&code=<redacted>",
+    "sendEventPostUri": "http://localhost:7071/runtime/webhooks/durabletask/instances/b56db72f6130439f9ef7992f23a781e0/raiseEvent/{eventName}?taskHub=salesdev&connection=Storage&code=<redacted>",
+    "terminatePostUri": "http://localhost:7071/runtime/webhooks/durabletask/instances/b56db72f6130439f9ef7992f23a781e0/terminate?reason={text}&taskHub=salesdev&connection=Storage&code=<redacted>",
+    "rewindPostUri": "http://localhost:7071/runtime/webhooks/durabletask/instances/b56db72f6130439f9ef7992f23a781e0/rewind?reason={text}&taskHub=salesdev&connection=Storage&code=<redacted>",
+    "purgeHistoryDeleteUri": "http://localhost:7071/runtime/webhooks/durabletask/instances/b56db72f6130439f9ef7992f23a781e0?taskHub=salesdev&connection=Storage&code=<redacted>",
+    "restartPostUri": "http://localhost:7071/runtime/webhooks/durabletask/instances/b56db72f6130439f9ef7992f23a781e0/restart?taskHub=salesdev&connection=Storage&code=<redacted>",
+    "suspendPostUri": "http://localhost:7071/runtime/webhooks/durabletask/instances/b56db72f6130439f9ef7992f23a781e0/suspend?reason={text}&taskHub=salesdev&connection=Storage&code=<redacted>",
+    "resumePostUri": "http://localhost:7071/runtime/webhooks/durabletask/instances/b56db72f6130439f9ef7992f23a781e0/resume?reason={text}&taskHub=salesdev&connection=Storage&code=<redacted>"
+}
+
+$ curl -s <statusQueryGetUri>
+{
+    "name": "sales_orchestrator",
+    "instanceId": "b56db72f6130439f9ef7992f23a781e0",
+    "runtimeStatus": "Completed",
+    "input": "{\"container\": \"uploads\", \"name\": \"sales-5000.csv\"}",
+    "customStatus": null,
+    "output": {
+        "summary": "summaries/sales-5000.summary.json",
+        "rows": 4950,
+        "revenue": 1107433.29,
+        "chunks": 10
+    },
+    "createdTime": "2026-12-14T17:51:01Z",
+    "lastUpdatedTime": "2026-12-14T17:51:04Z"
+}
+
+# wall clock from start request to Completed seen: 4.5 s (10 chunks, each with 2 s of simulated work)

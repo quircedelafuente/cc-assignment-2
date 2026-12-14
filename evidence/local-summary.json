@@ -1,0 +1,46 @@
+{
+  "valid_rows": 4950,
+  "invalid_rows": 50,
+  "units": 17060,
+  "revenue": 1107433.29,
+  "revenue_by_category": {
+    "books": 55838.48,
+    "clothing": 139602.35,
+    "electronics": 577459.43,
+    "grocery": 18284.23,
+    "home": 227979.15,
+    "toys": 88269.65
+  },
+  "top_stores": {
+    "S013": 38356.18,
+    "S016": 35804.82,
+    "S035": 34443.24,
+    "S015": 34368.79,
+    "S022": 34216.82
+  },
+  "date_range": [
+    "2026-01-01",
+    "2026-11-30"
+  ],
+  "worker_pids": [
+    670362
+  ],
+  "chunk_seconds": [
+    2.06,
+    2.06,
+    2.13,
+    2.1,
+    2.12,
+    2.13,
+    2.2,
+    2.16,
+    2.18,
+    2.22
+  ],
+  "source": "uploads/sales-5000.csv",
+  "chunks": 10,
+  "chunk_size": 500,
+  "rows_in_file": 5000,
+  "orchestration_id": "b56db72f6130439f9ef7992f23a781e0",
+  "started_utc": "2026-12-14T17:51:01+00:00"
+}
