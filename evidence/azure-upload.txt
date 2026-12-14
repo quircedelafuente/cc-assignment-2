@@ -1,0 +1,4 @@
+$ az storage blob upload --account-name stcca2quirce21494 -c uploads -n sales-5000.csv -f data/sales-5000.csv
+# uploaded at 17:51:56 UTC
+(uploaded)
+# summary blob found at 17:52:16 UTC

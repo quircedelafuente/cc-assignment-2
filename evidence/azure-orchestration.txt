@@ -1,0 +1,18 @@
+$ curl -s "https://func-cc-a2-quirce-31353.azurewebsites.net/runtime/webhooks/durabletask/instances?taskHub=salesprod&showInput=true&code=<durabletask_extension key>"
+[
+    {
+        "name": "sales_orchestrator",
+        "instanceId": "a15910f7cc2e49c79d43a6d9fbdb91a8",
+        "runtimeStatus": "Completed",
+        "input": "{\"container\": \"uploads\", \"name\": \"sales-5000.csv\"}",
+        "customStatus": null,
+        "output": {
+            "summary": "summaries/sales-5000.summary.json",
+            "rows": 4950,
+            "revenue": 1107433.29,
+            "chunks": 10
+        },
+        "createdTime": "2026-12-14T17:52:02Z",
+        "lastUpdatedTime": "2026-12-14T17:52:09Z"
+    }
+]

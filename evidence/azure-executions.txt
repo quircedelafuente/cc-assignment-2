@@ -1,0 +1,25 @@
+# Application Insights, all function executions caused by the upload at 17:51:56 UTC
+# query: requests | where timestamp between (datetime(2026-12-14T17:51:50Z) .. datetime(2026-12-14T17:52:30Z)) | project timestamp, name, success, duration_ms=round(duration,0), instance=cloud_RoleInstance | order by timestamp asc
+timestamp	name	success	duration_ms	instance
+2026-12-14T17:52:02.5653123Z	on_upload	True	552	0--af46d405-d21b-4b47-96c5-5ce472174f04
+2026-12-14T17:52:03.9365886Z	sales_orchestrator	True	116	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.1653198Z	plan_chunks	True	196	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.5688501Z	sales_orchestrator	True	19	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.6500254Z	process_chunk	True	2507	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.6540812Z	process_chunk	True	2478	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.7272887Z	process_chunk	True	2420	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.7310394Z	process_chunk	True	2515	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.7379744Z	process_chunk	True	2519	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.7448424Z	process_chunk	True	2531	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.7508177Z	process_chunk	True	2498	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.8317767Z	process_chunk	True	2399	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.8401811Z	process_chunk	True	4406	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:04.8525081Z	process_chunk	True	4423	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:07.1612518Z	sales_orchestrator	True	8	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:07.2870906Z	sales_orchestrator	True	56	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:07.4065218Z	sales_orchestrator	True	10	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:09.2669284Z	sales_orchestrator	True	7	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:09.2942983Z	sales_orchestrator	True	8	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:09.3148134Z	write_summary	True	60	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+2026-12-14T17:52:09.3923628Z	sales_orchestrator	True	23	0--7b879be2-c469-4b18-8c16-34bf8d2dbbd7
+# executions: 21  total duration ms: 29751
