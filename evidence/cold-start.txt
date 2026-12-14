@@ -1,0 +1,49 @@
+# Cold and warm start, measured with curl against the ping HTTP function
+# last activity before this: the orchestration that ended 17:52:09 UTC
+# request 1 at 18:10:43 UTC
+$ curl -s -o /dev/null -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"
+http=200 connect=0.341124s ttfb=3.942953s total=3.943073s
+{"ok": true, "pid": 116}
+# request 2 at 18:10:47 UTC
+$ curl -s -o /dev/null -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"
+http=200 connect=0.052246s ttfb=3.590802s total=3.590968s
+{"ok": true, "pid": 116}
+# request 3 at 18:10:50 UTC
+$ curl -s -o /dev/null -w 'http=%{http_code} connect=%{time_connect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n' "https://func-cc-a2-quirce-31353.azurewebsites.net/api/ping?code=<function key>"
+http=200 connect=0.052171s ttfb=3.644184s total=3.644292s
+{"ok": true, "pid": 116}
+
+# Second test: force a cold start by stopping and starting the app, so no instance exists
+$ az functionapp stop -g rg-cc-a2-quirce -n func-cc-a2-quirce-31353 && az functionapp start -g rg-cc-a2-quirce -n func-cc-a2-quirce-31353
+(stopped and started)
+# request 1 at 18:11:45 UTC
+http=403 connect=0.146681s ttfb=0.323572s total=0.323606s
+# request 2 at 18:11:45 UTC
+http=403 connect=0.055359s ttfb=0.231523s total=0.231573s
+# request 3 at 18:11:46 UTC
+http=403 connect=0.058809s ttfb=0.247932s total=0.247991s
+# request 4 at 18:11:46 UTC
+http=403 connect=0.055981s ttfb=0.231589s total=0.231636s
+# request 5 at 18:11:46 UTC
+http=000 connect=0.051910s ttfb=0.000000s total=0.104356s
+# request 6 at 18:11:46 UTC
+http=200 connect=0.052481s ttfb=0.241505s total=0.241563s
+
+# The stop/start test was inconclusive: requests 1-4 got 403 while the app was still stopping,
+# and request 6 landed on an instance that was already warm. The first test is the one reported.
+
+# The extra requests between the two tests (18:11:03-18:11:12), client side total in seconds:
+3.685  3.540  3.785  0.311  0.234
+
+# Server side, Application Insights: duration of each ping and the instance that ran it
+# query: requests | where timestamp > datetime(2026-12-14T18:10:00Z) and name == 'ping' | project timestamp, server_ms=round(duration,1), instance=cloud_RoleInstance | order by timestamp asc
+timestamp	server_ms	instance
+2026-12-14T18:10:45.4267403Z	1804.5	0--445330f3-bad8-4178-92f5-b71206c12080
+2026-12-14T18:10:49.077993Z	1767.4	0--a8f04136-feea-4ef5-b04c-06c9dae82c84
+2026-12-14T18:10:52.7177117Z	1771.2	0--5e2c960a-3170-4be3-9374-54fa35e7e0b2
+2026-12-14T18:11:03.0717891Z	1718.6	0--662346cc-092f-4d06-be07-f1e447b12580
+2026-12-14T18:11:06.6519023Z	1680.1	0--470caf3d-bc48-473b-80c5-290481e7d8d3
+2026-12-14T18:11:10.2437756Z	1884.2	0--491b37a5-185e-472e-a63b-8dde8ad5e6dc
+2026-12-14T18:11:12.4302647Z	12.6	0--5e2c960a-3170-4be3-9374-54fa35e7e0b2
+2026-12-14T18:11:12.6838027Z	8	0--470caf3d-bc48-473b-80c5-290481e7d8d3
+2026-12-14T18:11:46.8233781Z	14.2	0--5e2c960a-3170-4be3-9374-54fa35e7e0b2
