@@ -1,0 +1,12 @@
+# Local settings hold connection strings: never commit them
+local.settings.json
+.env
+.venv/
+__pycache__/
+*.pyc
+.python_packages/
+__azurite_db_*
+__blobstorage__/
+__queuestorage__/
+.azurite/
+*.zip
